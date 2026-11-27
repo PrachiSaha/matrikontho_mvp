@@ -1,5 +1,6 @@
 import mimetypes
 import os
+import re
 import tempfile
 import threading
 from pathlib import Path
@@ -234,6 +235,8 @@ def _collect_whisper_transcript(model, temp_path: str, vad_filter: bool) -> str:
         "log_prob_threshold": -2.5,
         "compression_ratio_threshold": 3.0,
         "initial_prompt": GROQ_PROMPT,
+        "repetition_penalty": 1.3,
+        "no_repeat_ngram_size": 3,
     }
     if vad_filter:
         kwargs["vad_parameters"] = {
@@ -276,6 +279,22 @@ def _transcribe_with_whisper(payload: bytes, suffix: str) -> tuple[str, str | No
                 os.remove(temp_path)
             except OSError:
                 pass
+
+
+def _looks_like_garbage(text: str) -> bool:
+    """True for repetition loops / broken output (e.g. "নেনেনেনেনে...", "\ufffd")."""
+    t = (text or "").strip()
+    if not t:
+        return True
+    if "\ufffd" in t:
+        return True
+    compact = re.sub(r"\s+", "", t)
+    if len(compact) >= 12:
+        if re.search(r"(.{1,4}?)\1{5,}", compact):
+            return True
+        if len(set(compact)) / len(compact) < 0.15:
+            return True
+    return False
 
 
 def _ok(text, engine, model, payload, suffix, earlier_errors):
@@ -368,6 +387,9 @@ def transcribe_audio(audio_file):
             text, err = _transcribe_with_whisper(payload, suffix)
             model = os.getenv("WHISPER_MODEL", "small").strip() or "small"
         else:
+            continue
+        if text and _looks_like_garbage(text):
+            errors.append(f"{engine}: অর্থহীন/পুনরাবৃত্ত আউটপুট বাতিল করা হয়েছে।")
             continue
         if text:
             return _ok(text, engine, model, payload, suffix, errors)
