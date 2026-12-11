@@ -1,4 +1,4 @@
-"""মাতৃকণ্ঠ / Matrikontho: Streamlit entry point.
+""""মাতৃকণ্ঠ / Matrikontho: Streamlit entry point.
 
 Each screen lives in ui/; clinical logic lives in modules/.
 """
@@ -20,6 +20,7 @@ from modules.care_workflow import (  # noqa: E402
     submit_mother_case,
 )
 from modules.database import init_db  # noqa: E402
+from modules.hardware_bridge import push_hardware_signal  # noqa: E402
 from ui.confirm import render_confirm  # noqa: E402
 from ui.dashboard import render_dashboard  # noqa: E402
 from ui.debug import render_debug_sidebar  # noqa: E402
@@ -356,6 +357,12 @@ def _render_mother_screen() -> None:
         render_speech_input(context)
         render_confirm(context)
         if st.session_state["result"] is not None:
+            detected_risk = _detect_risk_level(st.session_state["result"])
+            last_pushed = st.session_state.get("_last_hw_pushed_risk")
+            if last_pushed != detected_risk:
+                push_hardware_signal(detected_risk)
+                st.session_state["_last_hw_pushed_risk"] = detected_risk
+
             advice = render_result()
             _render_mother_hospital_and_dispatch(context, st.session_state["result"], advice)
 
@@ -503,30 +510,31 @@ def _render_health_worker_screen() -> None:
 
     with hw_tab:
         _render_health_worker_dashboard()
-        with st.expander("সামগ্রিক কেস সারসংক্ষেপ (Dashboard Analytics)", expanded=False):
-            render_dashboard()
+        with st.expander("সিস্টেম ডায়াগনস্টিকস ও পর্যবেক্ষণ (Debug)", expanded=False):
+            render_debug_sidebar()
 
     with limits_tab:
         render_limitations()
 
 
-init_db()
-init_care_db()
-init_state()
-load_stylesheet()
-apply_theme_css()
+def main() -> None:
+    init_db()
+    init_state()
+    load_stylesheet()
+    apply_theme_css()
 
-if not _render_first_screen_login():
-    st.stop()
+    if not _render_first_screen_login():
+        return
 
-_render_user_sidebar()
-render_header()
-render_animated_logo()
+    _render_user_sidebar()
+    render_header()
 
-active_user = st.session_state.get("auth_user") or {}
-if active_user.get("role") == "health_worker":
-    _render_health_worker_screen()
-else:
-    _render_mother_screen()
+    user = st.session_state.get("auth_user") or {}
+    if user.get("role") == "health_worker":
+        _render_health_worker_screen()
+    else:
+        _render_mother_screen()
 
-render_debug_sidebar()
+
+if __name__ == "__main__":
+    main()

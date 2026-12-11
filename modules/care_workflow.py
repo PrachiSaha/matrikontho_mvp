@@ -7,6 +7,8 @@ import time
 from contextlib import closing, contextmanager
 from pathlib import Path
 
+from modules.hardware_bridge import push_hardware_signal
+
 DB_PATH = Path(
     os.getenv("AUTH_DB_PATH")
     or (Path(__file__).resolve().parent.parent / "data" / "auth.db")
@@ -136,7 +138,7 @@ def submit_mother_case(
     transcript: str,
     hospital_id: str,
 ) -> dict:
-    """Save a mother's risk case and route to a matching health worker."""
+    """Save a mother's risk case, route to a matching health worker, and push hardware signal."""
     init_care_db()
     hosp = get_hospital_by_id(hospital_id)
     now = time.time()
@@ -175,6 +177,7 @@ def submit_mother_case(
             ),
         )
         row = conn.execute("SELECT * FROM care_cases WHERE id = ?", (cur.lastrowid,)).fetchone()
+        push_hardware_signal(clean_risk)
         return _row_to_case(row)
 
 
