@@ -1,7 +1,7 @@
 import json
 from urllib import request
 
-STATUS_URL = " https://api.npoint.io/2f8efa0bf90eb668d76a"
+STATUS_URL = "https://api.npoint.io/2f8efa0bf90eb668d76a"
 
 
 def risk_to_signal(risk_level: str) -> str:
